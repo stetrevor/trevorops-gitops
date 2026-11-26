@@ -19,7 +19,7 @@ patches:
         namespace: learn-auth
       data:
         LEARN_AUTH_CLIENT_ORIGIN: "https://notes.trevorops.dev"
-        SUPERTOKENS_AUTHN_SERVICE_ORIGIN: "https://authn-service.trevorops.dev"
+        SUPERTOKENS_AUTHN_SERVICE_ORIGIN: "https://authn-service-eks.trevorops.dev"
         SUPERTOKENS_LEARN_AUTH_CLIENT_ORIGIN: "https://notes.trevorops.dev"
         COOKIE_DOMAIN: ".trevorops.dev"
         COOKIE_SECURE: "true"
@@ -45,7 +45,7 @@ patches:
           - websecure
       - op: replace
         path: /spec/routes/0/match
-        value: Host(`authn-service.trevorops.dev`)
+        value: Host(`authn-service-eks.trevorops.dev`)
       - op: add
         path: /spec/tls
         value: {}
@@ -61,10 +61,10 @@ patches:
           - websecure
       - op: replace
         path: /spec/routes/0/match
-        value: Host(`note-service.trevorops.dev`) && Method(`OPTIONS`)
+        value: Host(`note-service-eks.trevorops.dev`) && Method(`OPTIONS`)
       - op: replace
         path: /spec/routes/1/match
-        value: Host(`note-service.trevorops.dev`)
+        value: Host(`note-service-eks.trevorops.dev`)
       - op: add
         path: /spec/tls
         value: {}
