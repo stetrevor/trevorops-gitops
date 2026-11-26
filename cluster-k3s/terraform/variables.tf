@@ -36,7 +36,7 @@ variable "github_owner" {
 
 variable "github_repo" {
   type        = string
-  default     = "tervorops-gitops"
+  default     = "trevorops-gitops"
   description = "GitHub repository name"
 }
 
