@@ -1,0 +1,31 @@
+name: Validate Kubernetes & Policies
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+        branches: [main]
+
+jobs:
+    validate:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Set up Kustomize & Kubeconform
+              run: |
+                  curl -s "https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh" | bash
+                  sudo mv kustomize /usr/local/bin/
+                  curl -L https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz
+                  sudo mv kubeconform /usr/local/bin/
+
+            - name: Validate Kustomize Overlays
+              run: |
+                  for overlay in cluster-k3s/k8s/overlays/k3s clusters-eks/k8s/overlays/eks; do
+                    echo "Validating $overlay"
+                    kustomize build "$overlay" | kubeconform -strict -ignore-missing-schemas -summary
+                  done
+
+            - name: Validate Cerbos Policies
+              uses: cerbos/cerbos-setup-action@v1
+            - run: cerbos compile policies/cerbos --tests=policies/cerbos
