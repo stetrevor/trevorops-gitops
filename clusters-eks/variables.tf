@@ -36,7 +36,7 @@ variable "github_owner" {
 
 variable "github_repo" {
   type    = string
-  default = "learn-auth"
+  default = "trevorops-gitops"
 }
 
 variable "ssm_cloudflare_token_path" {

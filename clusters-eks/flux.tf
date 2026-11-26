@@ -1,41 +1,62 @@
-resource "flux_bootstrap_git" "this" {
-  path                 = "deploy/cloud-native/clusters-eks/manifests"
-  components_extra     = ["image-reflector-controller", "image-automation-controller"]
-  delete_git_manifests = false
+resource "helm_release" "flux2" {
+  name             = "flux2"
+  repository       = "https://fluxcd-community.github.io/helm-charts"
+  chart            = "flux2"
+  namespace        = "flux-system"
+  create_namespace = true
 
-  depends_on = [
-    helm_release.karpenter,
-    helm_release.aws_load_balancer_controller,
+  values = [
+    yamlencode({
+      imageAutomationController = { create = false }
+      imageReflectionController = { create = false }
+    })
   ]
+
+  depends_on = [module.eks, aws_eks_pod_identity_association.eso]
 }
 
-resource "terraform_data" "eks_graceful_cleanup" {
-  input = {
-    cluster_name = module.eks.cluster_name
+resource "kubernetes_secret" "flux_git_auth" {
+  metadata {
+    name      = "flux-system"
+    namespace = "flux-system"
   }
 
-  provisioner "local-exec" {
-    when    = destroy
-    command = <<-EOT
-      set -e
-      echo "=== Suspending Flux Kustomizations ==="
-      for ks in $(kubectl get kustomizations.kustomize.toolkit.fluxcd.io -n flux-system -o jsonpath='{.items[*].metadata.name}' 2>/dev/null); do
-        kubectl patch kustomization "$ks" -n flux-system --type merge -p '{"spec":{"suspend":true}}' || true
-      done
-
-      echo "=== Deleting Traefik Service to release AWS NLB ==="
-      kubectl delete svc traefik -n traefik --ignore-not-found --wait=true --timeout=120s || true
-
-      echo "=== Deleting Karpenter NodePool and NodeClaims to terminate EC2 workers ==="
-      kubectl delete nodepool default --ignore-not-found || true
-      kubectl delete nodeclaims --all --ignore-not-found --wait=true --timeout=180s || true
-
-      echo "=== Waiting for AWS ENIs to finish detaching ==="
-      sleep 15
-    EOT
+  data = {
+    username = "git"
+    password = data.aws_ssm_parameter.github_token.value
   }
 
-  depends_on = [
-    flux_bootstrap_git.this,
+  depends_on = [helm_release.flux2]
+}
+
+resource "helm_release" "flux2_sync" {
+  name       = "flux2-sync"
+  repository = "https://fluxcd-community.github.io/helm-charts"
+  chart      = "flux2-sync"
+  namespace  = "flux-system"
+
+  values = [
+    yamlencode({
+      gitRepository = {
+        spec = {
+          url      = "https://github.com/${var.github_owner}/${var.github_repo}.git"
+          interval = "1m"
+          ref      = { branch = "main" }
+          secretRef = {
+            name = kubernetes_secret.flux_git_auth.metadata[0].name
+          }
+        }
+      }
+      kustomization = {
+        spec = {
+          interval = "5m"
+          path     = "./clusters-eks/manifests"
+          prune    = true
+          wait     = true
+        }
+      }
+    })
   ]
+
+  depends_on = [helm_release.flux2, kubernetes_secret.flux_git_auth]
 }

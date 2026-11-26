@@ -14,14 +14,6 @@ output "vpc_id" {
   value = module.vpc.vpc_id
 }
 
-output "karpenter_node_role_name" {
-  value = module.karpenter.node_iam_role_name
-}
-
-output "karpenter_queue_name" {
-  value = module.karpenter.queue_name
-}
-
 output "cloudflare_zone_id" {
   value = data.cloudflare_zone.main.zone_id
 }
