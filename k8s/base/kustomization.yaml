@@ -9,7 +9,7 @@ resources:
   - supertokens.yaml
   - cerbos.yaml
   - ingress.yaml
-  - ../../../../policies/
+  - ../../policies/
   - guardrails.yaml
   - hpa.yaml
   - network-policy.yaml

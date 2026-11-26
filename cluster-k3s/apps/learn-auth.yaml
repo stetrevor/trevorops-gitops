@@ -5,7 +5,7 @@ metadata:
   namespace: flux-system
 spec:
   interval: 10m
-  path: ./deploy/cloud-native/gitops/infrastructure/sources
+  path: ./cluster-k3s/infrastructure/sources
   prune: true
   sourceRef:
     kind: GitRepository
@@ -20,7 +20,7 @@ spec:
   interval: 10m
   dependsOn:
     - name: infra-sources
-  path: ./deploy/cloud-native/gitops/infrastructure/controllers
+  path: ./cluster-k3s/infrastructure/controllers
   prune: true
   wait: true
   sourceRef:
@@ -36,7 +36,7 @@ spec:
   interval: 10m
   dependsOn:
     - name: infra-controllers
-  path: ./deploy/cloud-native/gitops/infrastructure/configs
+  path: ./cluster-k3s/infrastructure/configs
   prune: true
   wait: true
   sourceRef:
@@ -54,7 +54,7 @@ spec:
   wait: true
   dependsOn:
     - name: infra-configs
-  path: ./deploy/cloud-native/k8s/overlays/prod
+  path: ./cluster-k3s/k8s/overlays/k3s
   prune: true
   sourceRef:
     kind: GitRepository
