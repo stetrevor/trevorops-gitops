@@ -18,9 +18,9 @@ patches:
         name: authn-service-config
         namespace: learn-auth
       data:
-        LEARN_AUTH_CLIENT_ORIGIN: "https://notes.trevorops.dev"
+        LEARN_AUTH_CLIENT_ORIGIN: "https://notes-eks.trevorops.dev"
         SUPERTOKENS_AUTHN_SERVICE_ORIGIN: "https://authn-service-eks.trevorops.dev"
-        SUPERTOKENS_LEARN_AUTH_CLIENT_ORIGIN: "https://notes.trevorops.dev"
+        SUPERTOKENS_LEARN_AUTH_CLIENT_ORIGIN: "https://notes-eks.trevorops.dev"
         COOKIE_DOMAIN: ".trevorops.dev"
         COOKIE_SECURE: "true"
   - patch: |-
@@ -30,7 +30,7 @@ patches:
         name: note-service-config
         namespace: learn-auth
       data:
-        LEARN_AUTH_CLIENT_ORIGIN: "https://notes.trevorops.dev"
+        LEARN_AUTH_CLIENT_ORIGIN: "https://notes-eks.trevorops.dev"
         COOKIE_DOMAIN: ".trevorops.dev"
         COOKIE_SECURE: "true"
   - target:
