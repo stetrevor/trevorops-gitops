@@ -63,5 +63,11 @@ jobs:
       - name: Set up Task
         uses: arduino/setup-task@v2
 
+      - name: Reset lockfiles for Linux runner
+        run: |
+          rm -f cluster-k3s/terraform/.terraform.lock.hcl \
+                clusters-eks/terraform/01-infra/.terraform.lock.hcl \
+                clusters-eks/terraform/02-gitops/.terraform.lock.hcl
+
       - name: Execute ${{ inputs.cluster }}:${{ inputs.action }}
         run: task ${{ inputs.cluster }}:${{ inputs.action }} ENV=${{ inputs.environment }}
