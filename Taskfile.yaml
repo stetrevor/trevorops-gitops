@@ -9,26 +9,36 @@ vars:
   SSM_GITHUB_TOKEN: /learn-auth/prod/GITHUB_TOKEN
 
 tasks:
-  eks:infra:up:
-    dir: clusters-eks/terraform/01-infra
-    cmds:
-      - terraform init -upgrade
-      - terraform apply -var="environment={{.ENV}}" -auto-approve
-
-  eks:gitops:up:
-    dir: clusters-eks/terraform/02-gitops
-    cmds:
-      - terraform init -upgrade
-      - terraform apply -auto-approve
-
   eks:up:
-    desc: Spin up EKS Auto Mode cluster then bootstrap Flux
+    desc: Provision EKS Auto Mode cluster and bootstrap Flux
     cmds:
-      - task: eks:infra:up
-      - task: eks:gitops:up
+      - terraform -chdir=clusters-eks/terraform init -upgrade
+      - terraform -chdir=clusters-eks/terraform apply -var="environment={{.ENV}}" -auto-approve
+      - aws eks update-kubeconfig --region {{.REGION}} --name {{.EKS_CLUSTER}} --kubeconfig /tmp/eks.yaml
+      - |
+        export KUBECONFIG=/tmp/eks.yaml
+        flux install --components="source-controller,kustomize-controller,helm-controller,notification-controller"
+        GITHUB_TOKEN=$(aws ssm get-parameter --name "{{.SSM_GITHUB_TOKEN}}" --with-decryption --region {{.REGION}} --query Parameter.Value --output text)
+        kubectl create secret generic flux-system -n flux-system \
+          --from-literal=username=git \
+          --from-literal=password="$GITHUB_TOKEN" \
+          --dry-run=client -o yaml | kubectl apply -f -
+        flux create source git flux2-sync \
+          --url="{{.REPO_URL}}" \
+          --branch=main \
+          --secret-ref=flux-system \
+          --interval=1m \
+          --export | kubectl apply -f -
+        flux create kustomization flux2-sync \
+          --source=GitRepository/flux2-sync \
+          --path="./clusters-eks/manifests" \
+          --prune=true \
+          --interval=5m \
+          --export | kubectl apply -f -
+      - rm -f /tmp/eks.yaml
 
   eks:wait:
-    desc: Wait for all EKS Flux Kustomizations and HTTPS endpoints to become ready
+    desc: Wait for EKS Flux Kustomizations and HTTPS endpoints to become ready
     cmds:
       - aws eks update-kubeconfig --region {{.REGION}} --name {{.EKS_CLUSTER}} --kubeconfig /tmp/eks.yaml
       - kubectl --kubeconfig=/tmp/eks.yaml wait --for=create kustomization/learn-auth-app -n flux-system --timeout=5m
@@ -48,15 +58,17 @@ tasks:
       - rm -f /tmp/eks.yaml
 
   eks:down:
-    desc: Drain Traefik NLB, tear down Flux, then destroy EKS and VPC
+    desc: Uninstall Flux, drain Traefik NLB, and destroy EKS + VPC
     cmds:
-      - aws eks update-kubeconfig --region {{.REGION}} --name {{.EKS_CLUSTER}}
-      - flux suspend kustomization --all || true
-      - kubectl delete svc -n traefik --all --ignore-not-found --wait=true --timeout=120s || true
-      - terraform -chdir=clusters-eks/terraform/02-gitops init
-      - terraform -chdir=clusters-eks/terraform/02-gitops destroy -auto-approve
-      - terraform -chdir=clusters-eks/terraform/01-infra init
-      - terraform -chdir=clusters-eks/terraform/01-infra destroy -var="environment={{.ENV}}" -auto-approve
+      - |
+        if aws eks update-kubeconfig --region {{.REGION}} --name {{.EKS_CLUSTER}} --kubeconfig /tmp/eks.yaml 2>/dev/null; then
+          export KUBECONFIG=/tmp/eks.yaml
+          flux uninstall --silent || true
+          kubectl delete svc -n traefik --all --ignore-not-found --wait=true --timeout=120s || true
+          rm -f /tmp/eks.yaml
+        fi
+      - terraform -chdir=clusters-eks/terraform init
+      - terraform -chdir=clusters-eks/terraform destroy -var="environment={{.ENV}}" -auto-approve
 
   k3s:kubeconfig:
     internal: true
