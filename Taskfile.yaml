@@ -5,6 +5,8 @@ vars:
   ENV: '{{.ENV | default "portfolio"}}'
   REGION: us-east-1
   EKS_CLUSTER: learn-auth-eks
+  REPO_URL: https://github.com/stetrevor/trevorops-gitops.git
+  SSM_GITHUB_TOKEN: /learn-auth/prod/GITHUB_TOKEN
 
 tasks:
   eks:infra:up:
@@ -56,15 +58,8 @@ tasks:
       - terraform -chdir=clusters-eks/terraform/01-infra init
       - terraform -chdir=clusters-eks/terraform/01-infra destroy -var="environment={{.ENV}}" -auto-approve
 
-  k3s:up:
-    desc: Spin up ephemeral k3s cluster
-    dir: cluster-k3s/terraform
-    cmds:
-      - terraform init -upgrade
-      - terraform apply -auto-approve
-
-  k3s:wait:
-    desc: Wait for all k3s Flux Kustomizations and HTTPS endpoints to become ready
+  k3s:kubeconfig:
+    internal: true
     dir: cluster-k3s/terraform
     cmds:
       - |
@@ -75,6 +70,39 @@ tasks:
         with open("/tmp/k3s.yaml", "w") as f:
             f.write(attrs["result"].replace("127.0.0.1", attrs["host"]))
         '
+
+  k3s:up:
+    desc: Provision ephemeral k3s EC2 nodes and bootstrap Flux
+    cmds:
+      - terraform -chdir=cluster-k3s/terraform init -upgrade
+      - terraform -chdir=cluster-k3s/terraform apply -auto-approve
+      - task: k3s:kubeconfig
+      - |
+        export KUBECONFIG=/tmp/k3s.yaml
+        flux install --components="source-controller,kustomize-controller,helm-controller,notification-controller"
+        GITHUB_TOKEN=$(aws ssm get-parameter --name "{{.SSM_GITHUB_TOKEN}}" --with-decryption --region {{.REGION}} --query Parameter.Value --output text)
+        kubectl create secret generic flux-system -n flux-system \
+          --from-literal=username=git \
+          --from-literal=password="$GITHUB_TOKEN" \
+          --dry-run=client -o yaml | kubectl apply -f -
+        flux create source git flux2-sync \
+          --url="{{.REPO_URL}}" \
+          --branch=main \
+          --secret-ref=flux-system \
+          --interval=1m \
+          --export | kubectl apply -f -
+        flux create kustomization flux2-sync \
+          --source=GitRepository/flux2-sync \
+          --path="./cluster-k3s/apps" \
+          --prune=true \
+          --interval=5m \
+          --export | kubectl apply -f -
+      - rm -f /tmp/k3s.yaml
+
+  k3s:wait:
+    desc: Wait for k3s Flux Kustomizations and HTTPS endpoints to become ready
+    cmds:
+      - task: k3s:kubeconfig
       - kubectl --kubeconfig=/tmp/k3s.yaml wait --for=create kustomization/learn-auth-app -n flux-system --timeout=5m
       - kubectl --kubeconfig=/tmp/k3s.yaml wait --for=condition=Ready kustomization --all -n flux-system --timeout=10m
       - |
@@ -92,12 +120,8 @@ tasks:
       - rm -f /tmp/k3s.yaml
 
   k3s:down:
-    desc: Destroy ephemeral k3s cluster
+    desc: Destroy ephemeral k3s EC2 nodes and Cloudflare DNS records
     dir: cluster-k3s/terraform
     cmds:
       - terraform init
-      - |
-        for res in $(terraform state list | grep -E '(^|\.)helm_release\.'); do
-          terraform state rm "$res"
-        done
       - terraform destroy -auto-approve

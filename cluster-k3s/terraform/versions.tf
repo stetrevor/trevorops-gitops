@@ -12,7 +12,7 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "6.74.0"
+      version = "~> 6.0"
     }
     cloudflare = {
       source  = "cloudflare/cloudflare"
@@ -25,14 +25,6 @@ terraform {
     ssh = {
       source  = "loafoe/ssh"
       version = "~> 2.7"
-    }
-    helm = {
-      source  = "hashicorp/helm"
-      version = "~> 3.0"
-    }
-    kubernetes = {
-      source  = "hashicorp/kubernetes"
-      version = "~> 2.35"
     }
   }
 }
@@ -53,27 +45,6 @@ data "aws_ssm_parameter" "cloudflare_token" {
   with_decryption = true
 }
 
-data "aws_ssm_parameter" "github_token" {
-  name            = var.ssm_github_token_path
-  with_decryption = true
-}
-
 provider "cloudflare" {
   api_token = data.aws_ssm_parameter.cloudflare_token.value
-}
-
-provider "kubernetes" {
-  host                   = "https://${aws_instance.k3s_server.public_ip}:6443"
-  cluster_ca_certificate = base64decode(local.kubeconfig.clusters[0].cluster["certificate-authority-data"])
-  client_certificate     = base64decode(local.kubeconfig.users[0].user["client-certificate-data"])
-  client_key             = base64decode(local.kubeconfig.users[0].user["client-key-data"])
-}
-
-provider "helm" {
-  kubernetes = {
-    host                   = "https://${aws_instance.k3s_server.public_ip}:6443"
-    cluster_ca_certificate = base64decode(local.kubeconfig.clusters[0].cluster["certificate-authority-data"])
-    client_certificate     = base64decode(local.kubeconfig.users[0].user["client-certificate-data"])
-    client_key             = base64decode(local.kubeconfig.users[0].user["client-key-data"])
-  }
 }
