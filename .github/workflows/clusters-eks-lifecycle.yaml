@@ -1,0 +1,67 @@
+# trevorops-gitops/.github/workflows/cluster-lifecycle.yaml
+name: Cluster Lifecycle
+
+on:
+  workflow_dispatch:
+    inputs:
+      cluster:
+        description: Target cluster
+        type: choice
+        required: true
+        default: eks
+        options:
+          - eks
+          - k3s
+      action:
+        description: Lifecycle action
+        type: choice
+        required: true
+        default: up
+        options:
+          - up
+          - down
+      environment:
+        description: EKS sizing profile
+        type: choice
+        required: true
+        default: portfolio
+        options:
+          - portfolio
+          - production
+
+permissions:
+  id-token: write
+  contents: read
+
+# Prevent concurrent up/down runs from colliding on the same S3 state lock
+concurrency:
+  group: cluster-${{ inputs.cluster }}
+  cancel-in-progress: false
+
+jobs:
+  run-lifecycle:
+    name: ${{ inputs.cluster }} — ${{ inputs.action }} (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.11.0"
+          terraform_wrapper: false
+
+      - name: Set up Flux CLI
+        uses: fluxcd/flux2/action@main
+
+      - name: Set up Task
+        uses: arduino/setup-task@v2
+
+      - name: Execute ${{ inputs.cluster }}:${{ inputs.action }}
+        run: task ${{ inputs.cluster }}:${{ inputs.action }} ENV=${{ inputs.environment }}

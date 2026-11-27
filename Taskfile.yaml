@@ -1,0 +1,51 @@
+# trevorops-gitops/Taskfile.yml
+version: "3"
+
+vars:
+  ENV: '{{.ENV | default "portfolio"}}'
+  REGION: us-east-1
+  EKS_CLUSTER: learn-auth-eks
+
+tasks:
+  eks:infra:up:
+    dir: clusters-eks/terraform/01-infra
+    cmds:
+      - terraform init -upgrade
+      - terraform apply -var="environment={{.ENV}}" -auto-approve
+
+  eks:gitops:up:
+    dir: clusters-eks/terraform/02-gitops
+    cmds:
+      - terraform init -upgrade
+      - terraform apply -auto-approve
+
+  eks:up:
+    desc: Spin up EKS Auto Mode cluster then bootstrap Flux
+    cmds:
+      - task: eks:infra:up
+      - task: eks:gitops:up
+
+  eks:down:
+    desc: Drain Traefik NLB, tear down Flux, then destroy EKS and VPC
+    cmds:
+      - aws eks update-kubeconfig --region {{.REGION}} --name {{.EKS_CLUSTER}}
+      - flux suspend kustomization --all || true
+      - kubectl delete svc -n traefik --all --ignore-not-found --wait=true --timeout=120s || true
+      - terraform -chdir=clusters-eks/terraform/02-gitops init
+      - terraform -chdir=clusters-eks/terraform/02-gitops destroy -auto-approve
+      - terraform -chdir=clusters-eks/terraform/01-infra init
+      - terraform -chdir=clusters-eks/terraform/01-infra destroy -var="environment={{.ENV}}" -auto-approve
+
+  k3s:up:
+    desc: Spin up ephemeral k3s cluster
+    dir: cluster-k3s/terraform
+    cmds:
+      - terraform init -upgrade
+      - terraform apply -auto-approve
+
+  k3s:down:
+    desc: Destroy ephemeral k3s cluster
+    dir: cluster-k3s/terraform
+    cmds:
+      - terraform init
+      - terraform destroy -auto-approve
