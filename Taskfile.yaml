@@ -25,6 +25,26 @@ tasks:
       - task: eks:infra:up
       - task: eks:gitops:up
 
+  eks:wait:
+    desc: Wait for all EKS Flux Kustomizations and HTTPS endpoints to become ready
+    cmds:
+      - aws eks update-kubeconfig --region {{.REGION}} --name {{.EKS_CLUSTER}} --kubeconfig /tmp/eks.yaml
+      - kubectl --kubeconfig=/tmp/eks.yaml wait --for=create kustomization/learn-auth-app -n flux-system --timeout=5m
+      - kubectl --kubeconfig=/tmp/eks.yaml wait --for=condition=Ready kustomization --all -n flux-system --timeout=12m
+      - |
+        for url in https://authn-service-eks.trevorops.dev/health https://note-service-eks.trevorops.dev/health; do
+          for i in $(seq 1 24); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$url" || true)
+            if [ "$code" = "200" ] || [ "$code" = "401" ]; then
+              echo "$url ready (HTTP $code)"
+              break
+            fi
+            [ "$i" -eq 24 ] && echo "Timed out waiting for $url (last HTTP $code)" && exit 1
+            sleep 5
+          done
+        done
+      - rm -f /tmp/eks.yaml
+
   eks:down:
     desc: Drain Traefik NLB, tear down Flux, then destroy EKS and VPC
     cmds:
@@ -42,6 +62,34 @@ tasks:
     cmds:
       - terraform init -upgrade
       - terraform apply -auto-approve
+
+  k3s:wait:
+    desc: Wait for all k3s Flux Kustomizations and HTTPS endpoints to become ready
+    dir: cluster-k3s/terraform
+    cmds:
+      - |
+        terraform state pull | python3 -c '
+        import sys, json
+        state = json.load(sys.stdin)
+        attrs = next(r["instances"][0]["attributes"] for r in state["resources"] if r["type"] == "ssh_resource")
+        with open("/tmp/k3s.yaml", "w") as f:
+            f.write(attrs["result"].replace("127.0.0.1", attrs["host"]))
+        '
+      - kubectl --kubeconfig=/tmp/k3s.yaml wait --for=create kustomization/learn-auth-app -n flux-system --timeout=5m
+      - kubectl --kubeconfig=/tmp/k3s.yaml wait --for=condition=Ready kustomization --all -n flux-system --timeout=10m
+      - |
+        for url in https://authn-service.trevorops.dev/health https://note-service.trevorops.dev/health; do
+          for i in $(seq 1 24); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$url" || true)
+            if [ "$code" = "200" ] || [ "$code" = "401" ]; then
+              echo "$url ready (HTTP $code)"
+              break
+            fi
+            [ "$i" -eq 24 ] && echo "Timed out waiting for $url (last HTTP $code)" && exit 1
+            sleep 5
+          done
+        done
+      - rm -f /tmp/k3s.yaml
 
   k3s:down:
     desc: Destroy ephemeral k3s cluster

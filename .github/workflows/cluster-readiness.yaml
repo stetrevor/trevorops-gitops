@@ -1,0 +1,55 @@
+# trevorops-gitops/.github/workflows/cluster-readiness.yaml
+name: Cluster Readiness
+
+on:
+  workflow_dispatch:
+    inputs:
+      cluster:
+        description: Target cluster
+        type: choice
+        required: true
+        default: k3s
+        options:
+          - k3s
+          - eks
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: readiness-${{ inputs.cluster }}
+  cancel-in-progress: true
+
+jobs:
+  wait-ready:
+    name: ${{ inputs.cluster }} — wait for Flux & HTTPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Set up Terraform (for k3s S3 state pull)
+        if: inputs.cluster == 'k3s'
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.11.0"
+          terraform_wrapper: false
+
+      - name: Initialize k3s backend for state pull
+        if: inputs.cluster == 'k3s'
+        run: |
+          rm -f cluster-k3s/terraform/.terraform.lock.hcl
+          terraform -chdir=cluster-k3s/terraform init
+
+      - name: Set up Task
+        uses: arduino/setup-task@v2
+
+      - name: Wait for ${{ inputs.cluster }} readiness
+        run: task ${{ inputs.cluster }}:wait
