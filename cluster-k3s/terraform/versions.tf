@@ -38,8 +38,7 @@ terraform {
 }
 
 provider "aws" {
-  region  = var.aws_region
-  profile = "learn-auth"
+  region = var.aws_region
 
   default_tags {
     tags = {
