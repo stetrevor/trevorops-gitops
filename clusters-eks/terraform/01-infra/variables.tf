@@ -29,22 +29,7 @@ variable "environment" {
   }
 }
 
-variable "github_owner" {
-  type    = string
-  default = "stetrevor"
-}
-
-variable "github_repo" {
-  type    = string
-  default = "trevorops-gitops"
-}
-
 variable "ssm_cloudflare_token_path" {
   type    = string
   default = "/learn-auth/prod/CF_DNS_API_TOKEN"
-}
-
-variable "ssm_github_token_path" {
-  type    = string
-  default = "/learn-auth/prod/GITHUB_TOKEN"
 }

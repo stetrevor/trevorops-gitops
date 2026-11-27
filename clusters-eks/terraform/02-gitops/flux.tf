@@ -11,8 +11,6 @@ resource "helm_release" "flux2" {
       imageReflectionController = { create = false }
     })
   ]
-
-  depends_on = [module.eks, aws_eks_pod_identity_association.eso]
 }
 
 resource "kubernetes_secret" "flux_git_auth" {

@@ -3,11 +3,6 @@ data "aws_ssm_parameter" "cloudflare_token" {
   with_decryption = true
 }
 
-data "aws_ssm_parameter" "github_token" {
-  name            = var.ssm_github_token_path
-  with_decryption = true
-}
-
 data "cloudflare_zone" "main" {
   filter = {
     name = var.domain_name
