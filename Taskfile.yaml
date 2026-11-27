@@ -96,4 +96,8 @@ tasks:
     dir: cluster-k3s/terraform
     cmds:
       - terraform init
+      - |
+        for res in $(terraform state list | grep -E '(^|\.)helm_release\.'); do
+          terraform state rm "$res"
+        done
       - terraform destroy -auto-approve
