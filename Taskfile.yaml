@@ -3,39 +3,53 @@ version: "3"
 
 vars:
   ENV: '{{.ENV | default "portfolio"}}'
+  TAG: '{{.TAG | default ""}}'
   REGION: us-east-1
   EKS_CLUSTER: learn-auth-eks
   REPO_URL: https://github.com/stetrevor/trevorops-gitops.git
   SSM_GITHUB_TOKEN: /learn-auth/prod/GITHUB_TOKEN
 
 tasks:
+  flux:bootstrap:
+    internal: true
+    env:
+      KUBECONFIG: "{{.KUBECONFIG_PATH}}"
+    vars:
+      REF_FLAG: "{{if .TAG}}--tag={{.TAG}}{{else}}--branch=main{{end}}"
+    cmds:
+      - flux install --components="source-controller,kustomize-controller,helm-controller,notification-controller"
+      - |
+        GITHUB_TOKEN=$(aws ssm get-parameter --name "{{.SSM_GITHUB_TOKEN}}" --with-decryption --region {{.REGION}} --query Parameter.Value --output text)
+        kubectl create secret generic flux-system -n flux-system \
+          --from-literal=username=git \
+          --from-literal=password="$GITHUB_TOKEN" \
+          --dry-run=client -o yaml | kubectl apply -f -
+      - |
+        flux create source git flux2-sync \
+          --url="{{.REPO_URL}}" \
+          {{.REF_FLAG}} \
+          --secret-ref=flux-system \
+          --interval=1m \
+          --export | kubectl apply -f -
+      - |
+        flux create kustomization flux2-sync \
+          --source=GitRepository/flux2-sync \
+          --path="{{.FLUX_PATH}}" \
+          --prune=true \
+          --interval=5m \
+          --export | kubectl apply -f -
+      - rm -f "{{.KUBECONFIG_PATH}}"
+
   eks:up:
     desc: Provision EKS Auto Mode cluster and bootstrap Flux
     cmds:
       - terraform -chdir=clusters-eks/terraform init -upgrade
       - terraform -chdir=clusters-eks/terraform apply -var="environment={{.ENV}}" -auto-approve
       - aws eks update-kubeconfig --region {{.REGION}} --name {{.EKS_CLUSTER}} --kubeconfig /tmp/eks.yaml
-      - |
-        export KUBECONFIG=/tmp/eks.yaml
-        flux install --components="source-controller,kustomize-controller,helm-controller,notification-controller"
-        GITHUB_TOKEN=$(aws ssm get-parameter --name "{{.SSM_GITHUB_TOKEN}}" --with-decryption --region {{.REGION}} --query Parameter.Value --output text)
-        kubectl create secret generic flux-system -n flux-system \
-          --from-literal=username=git \
-          --from-literal=password="$GITHUB_TOKEN" \
-          --dry-run=client -o yaml | kubectl apply -f -
-        flux create source git flux2-sync \
-          --url="{{.REPO_URL}}" \
-          --branch=main \
-          --secret-ref=flux-system \
-          --interval=1m \
-          --export | kubectl apply -f -
-        flux create kustomization flux2-sync \
-          --source=GitRepository/flux2-sync \
-          --path="./clusters-eks/manifests" \
-          --prune=true \
-          --interval=5m \
-          --export | kubectl apply -f -
-      - rm -f /tmp/eks.yaml
+      - task: flux:bootstrap
+        vars:
+          KUBECONFIG_PATH: /tmp/eks.yaml
+          FLUX_PATH: ./clusters-eks/manifests
 
   eks:wait:
     desc: Wait for EKS Flux Kustomizations and HTTPS endpoints to become ready
@@ -89,27 +103,10 @@ tasks:
       - terraform -chdir=cluster-k3s/terraform init -upgrade
       - terraform -chdir=cluster-k3s/terraform apply -auto-approve
       - task: k3s:kubeconfig
-      - |
-        export KUBECONFIG=/tmp/k3s.yaml
-        flux install --components="source-controller,kustomize-controller,helm-controller,notification-controller"
-        GITHUB_TOKEN=$(aws ssm get-parameter --name "{{.SSM_GITHUB_TOKEN}}" --with-decryption --region {{.REGION}} --query Parameter.Value --output text)
-        kubectl create secret generic flux-system -n flux-system \
-          --from-literal=username=git \
-          --from-literal=password="$GITHUB_TOKEN" \
-          --dry-run=client -o yaml | kubectl apply -f -
-        flux create source git flux2-sync \
-          --url="{{.REPO_URL}}" \
-          --branch=main \
-          --secret-ref=flux-system \
-          --interval=1m \
-          --export | kubectl apply -f -
-        flux create kustomization flux2-sync \
-          --source=GitRepository/flux2-sync \
-          --path="./cluster-k3s/apps" \
-          --prune=true \
-          --interval=5m \
-          --export | kubectl apply -f -
-      - rm -f /tmp/k3s.yaml
+      - task: flux:bootstrap
+        vars:
+          KUBECONFIG_PATH: /tmp/k3s.yaml
+          FLUX_PATH: ./cluster-k3s/apps
 
   k3s:wait:
     desc: Wait for k3s Flux Kustomizations and HTTPS endpoints to become ready

@@ -27,6 +27,11 @@ on:
         options:
           - portfolio
           - production
+      tag:
+        description: Git tag in trevorops-gitops to deploy (leave empty for main)
+        type: string
+        required: false
+        default: ""
 
 permissions:
   id-token: write
@@ -43,6 +48,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Configure AWS credentials via OIDC
         uses: aws-actions/configure-aws-credentials@v4
@@ -78,7 +85,7 @@ jobs:
                 clusters-eks/terraform/.terraform.lock.hcl \
 
       - name: Execute ${{ inputs.cluster }}:${{ inputs.action }}
-        run: task ${{ inputs.cluster }}:${{ inputs.action }} ENV=${{ inputs.environment }}
+        run: task ${{ inputs.cluster }}:${{ inputs.action }} ENV=${{ inputs.environment }} TAG=${{ inputs.tag }}
 
       - name: Trigger readiness monitor
         if: inputs.action == 'up'
