@@ -6,10 +6,10 @@ resources:
 images:
   - name: authn-service
     newName: ghcr.io/stetrevor/learn-auth/authn-service
-    newTag: main-20261128154759-2870766
+    newTag: main-20261129095403-21449f3
   - name: note-service
     newName: ghcr.io/stetrevor/learn-auth/note-service
-    newTag: main-20261128154812-2870766
+    newTag: main-20261129095406-21449f3
 patches:
   - patch: |-
       apiVersion: v1
